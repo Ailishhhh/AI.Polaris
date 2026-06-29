@@ -1,31 +1,62 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { SandpackPreview } from "./SandpackPreview";
 import { STARTER_COMPONENT } from "@/lib/starter-template";
+import type { ArtDirection, StageLog } from "@/lib/engine/types";
 
 const EXAMPLES = [
   "A landing page for an AI note-taking app called Mira",
-  "A bold landing page for a indie coffee roastery",
+  "A bold landing page for an indie coffee roastery",
   "A sleek SaaS page for a developer analytics tool",
   "A playful landing page for a habit-tracking mobile app",
 ];
+
+const PIPELINE = [
+  { key: "art", label: "Art directing", hint: "Choosing palette, tone & sections" },
+  { key: "build", label: "Building sections", hint: "Composing the page with motion" },
+  { key: "review", label: "Reviewing & fixing", hint: "Validating and auto-repairing" },
+];
+
+interface GenResponse {
+  code: string;
+  artDirection: ArtDirection;
+  stages: StageLog[];
+  provider: string;
+  model: string;
+}
 
 export function PolarisStudio() {
   const [prompt, setPrompt] = useState("");
   const [code, setCode] = useState<string>(STARTER_COMPONENT);
   const [loading, setLoading] = useState(false);
+  const [phase, setPhase] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [meta, setMeta] = useState<{ provider: string; model: string } | null>(
-    null
-  );
+  const [result, setResult] = useState<GenResponse | null>(null);
+  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Advance the faux pipeline stepper while the single request is in flight.
+  useEffect(() => {
+    if (loading) {
+      setPhase(0);
+      timer.current = setInterval(() => {
+        setPhase((p) => (p < PIPELINE.length - 1 ? p + 1 : p));
+      }, 4500);
+    } else if (timer.current) {
+      clearInterval(timer.current);
+    }
+    return () => {
+      if (timer.current) clearInterval(timer.current);
+    };
+  }, [loading]);
 
   async function generate() {
     const idea = prompt.trim();
     if (!idea || loading) return;
     setLoading(true);
     setError(null);
+    setResult(null);
     try {
       const res = await fetch("/api/generate", {
         method: "POST",
@@ -33,11 +64,9 @@ export function PolarisStudio() {
         body: JSON.stringify({ prompt: idea }),
       });
       const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data?.error || "Generation failed");
-      }
+      if (!res.ok) throw new Error(data?.error || "Generation failed");
       setCode(data.code);
-      setMeta({ provider: data.provider, model: data.model });
+      setResult(data as GenResponse);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
     } finally {
@@ -48,7 +77,7 @@ export function PolarisStudio() {
   return (
     <div className="flex h-screen flex-col lg:flex-row">
       {/* Left: control panel */}
-      <div className="polaris-aurora flex w-full flex-col border-b border-polaris-border lg:w-[440px] lg:border-b-0 lg:border-r">
+      <div className="polaris-aurora flex w-full flex-col overflow-y-auto border-b border-polaris-border lg:w-[460px] lg:border-b-0 lg:border-r">
         <div className="flex items-center gap-2 px-7 pt-7 text-lg font-semibold tracking-tight">
           <span className="inline-block h-3 w-3 rounded-full bg-gradient-to-br from-polaris-accent to-polaris-accent2" />
           Polaris
@@ -61,10 +90,10 @@ export function PolarisStudio() {
           <h1 className="bg-gradient-to-b from-white to-white/60 bg-clip-text text-2xl font-bold leading-tight tracking-tight text-transparent">
             Describe the page.
             <br />
-            We make it beautiful.
+            The engine makes it beautiful.
           </h1>
           <p className="mt-2 text-sm text-zinc-400">
-            One prompt in, a world-class animated landing page out.
+            A multi-stage pipeline art-directs, builds, and self-corrects every page.
           </p>
 
           <textarea
@@ -96,6 +125,59 @@ export function PolarisStudio() {
             Tip: press ⌘/Ctrl + Enter to generate
           </p>
 
+          {/* Live pipeline stepper */}
+          <AnimatePresence>
+            {loading && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: "auto" }}
+                exit={{ opacity: 0, height: 0 }}
+                className="mt-5 space-y-2 overflow-hidden"
+              >
+                {PIPELINE.map((step, i) => {
+                  const state = i < phase ? "done" : i === phase ? "active" : "idle";
+                  return (
+                    <div
+                      key={step.key}
+                      className={`flex items-center gap-3 rounded-xl border p-3 transition ${
+                        state === "active"
+                          ? "border-polaris-accent/50 bg-polaris-accent/10"
+                          : "border-polaris-border bg-polaris-surface"
+                      }`}
+                    >
+                      <span
+                        className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] ${
+                          state === "done"
+                            ? "bg-emerald-400/20 text-emerald-300"
+                            : state === "active"
+                            ? "bg-polaris-accent/30 text-white"
+                            : "bg-white/5 text-zinc-600"
+                        }`}
+                      >
+                        {state === "done" ? "✓" : i + 1}
+                      </span>
+                      <div className="flex-1">
+                        <p
+                          className={`text-xs font-medium ${
+                            state === "idle" ? "text-zinc-600" : "text-zinc-200"
+                          }`}
+                        >
+                          {step.label}
+                        </p>
+                        {state === "active" && (
+                          <p className="text-[10px] text-zinc-500">{step.hint}</p>
+                        )}
+                      </div>
+                      {state === "active" && (
+                        <span className="h-3 w-3 animate-spin rounded-full border-2 border-white/20 border-t-white" />
+                      )}
+                    </div>
+                  );
+                })}
+              </motion.div>
+            )}
+          </AnimatePresence>
+
           <AnimatePresence>
             {error && (
               <motion.div
@@ -109,29 +191,80 @@ export function PolarisStudio() {
             )}
           </AnimatePresence>
 
-          <div className="mt-7">
-            <p className="text-[11px] uppercase tracking-wider text-zinc-600">
-              Try one
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {EXAMPLES.map((ex) => (
-                <button
-                  key={ex}
-                  onClick={() => setPrompt(ex)}
-                  className="rounded-full border border-polaris-border bg-polaris-surface px-3 py-1.5 text-left text-xs text-zinc-400 transition hover:border-polaris-accent hover:text-white"
-                >
-                  {ex}
-                </button>
-              ))}
+          {/* Art direction summary after a successful generation */}
+          <AnimatePresence>
+            {result && !loading && (
+              <motion.div
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="mt-5 rounded-2xl border border-polaris-border bg-polaris-surface p-4"
+              >
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-medium text-white">
+                    {result.artDirection.productName}
+                  </p>
+                  <span className="rounded-full bg-white/5 px-2 py-0.5 text-[10px] text-zinc-400">
+                    {result.artDirection.motion} motion
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-zinc-500">
+                  {result.artDirection.tagline}
+                </p>
+                <div className="mt-3 flex items-center gap-1.5">
+                  {Object.values(result.artDirection.palette).map((c, i) => (
+                    <span
+                      key={i}
+                      className="h-5 w-5 rounded-md border border-white/10"
+                      style={{ backgroundColor: c }}
+                      title={c}
+                    />
+                  ))}
+                </div>
+                <div className="mt-3 space-y-1 border-t border-white/5 pt-3">
+                  {result.stages.map((s, i) => (
+                    <div
+                      key={i}
+                      className="flex items-center justify-between text-[11px]"
+                    >
+                      <span className="flex items-center gap-1.5 text-zinc-400">
+                        <span className={s.ok ? "text-emerald-400" : "text-amber-400"}>
+                          {s.ok ? "✓" : "!"}
+                        </span>
+                        {s.stage}
+                      </span>
+                      <span className="text-zinc-600">{(s.ms / 1000).toFixed(1)}s</span>
+                    </div>
+                  ))}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {!loading && !result && (
+            <div className="mt-7">
+              <p className="text-[11px] uppercase tracking-wider text-zinc-600">
+                Try one
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {EXAMPLES.map((ex) => (
+                  <button
+                    key={ex}
+                    onClick={() => setPrompt(ex)}
+                    className="rounded-full border border-polaris-border bg-polaris-surface px-3 py-1.5 text-left text-xs text-zinc-400 transition hover:border-polaris-accent hover:text-white"
+                  >
+                    {ex}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="mt-auto pt-6 text-[11px] text-zinc-600">
-            {meta ? (
+            {result ? (
               <span>
                 Generated by{" "}
-                <span className="text-zinc-400">{meta.provider}</span> ·{" "}
-                {meta.model}
+                <span className="text-zinc-400">{result.provider}</span> ·{" "}
+                {result.model}
               </span>
             ) : (
               <span>Showing the Polaris starter page.</span>

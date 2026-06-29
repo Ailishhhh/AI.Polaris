@@ -1,0 +1,86 @@
+/**
+ * STAGE 2 — BUILDER.
+ *
+ * Takes the Art Director's structured plan and produces a single, self-contained
+ * React component. The plan (palette, tone, sections, motion) is injected as a
+ * hard contract, and the Polaris motion language is inlined so generated pages
+ * move with the same premium choreography as our own marketing site.
+ */
+import { generateCompletion } from "@/lib/llm-router";
+import { extractComponentCode } from "@/lib/extract-code";
+import { ArtDirection } from "./types";
+
+const MOTION_INTENSITY_GUIDE: Record<ArtDirection["motion"], string> = {
+  subtle: "Animate only hero + section entrances. Short durations (~0.4s). Minimal movement.",
+  balanced:
+    "Staggered section reveals on scroll, hover lifts on cards, one signature flourish. Durations ~0.5-0.8s.",
+  expressive:
+    "Rich choreography: staggered reveals, parallax/floating accents, animated gradient blobs, hover micro-interactions. Stay tasteful, never chaotic.",
+};
+
+function builderSystem(ad: ArtDirection): string {
+  return `You are the lead frontend engineer at Polaris, building an award-winning
+landing page that rivals Awwwards / Godly showcases.
+
+# OUTPUT CONTRACT (breaking this breaks the renderer)
+- Output ONE single self-contained React component, default export named "App".
+- Use ONLY React hooks and "framer-motion" (import { motion } from "framer-motion").
+- Style EXCLUSIVELY with Tailwind utility classes (Tailwind is globally available).
+- No other imports, no external images (use gradients / inline SVG), no CSS files.
+- Output ONLY one \`\`\`jsx code block. No prose before or after.
+
+# ART DIRECTION (hard contract — follow exactly)
+- Product: ${ad.productName}
+- Tagline: ${ad.tagline}
+- Audience: ${ad.audience}
+- Tone: ${ad.tone}
+- Theme: ${ad.theme}
+- Palette (use these exact colors via Tailwind arbitrary values, e.g. bg-[${ad.palette.bg}]):
+  - background: ${ad.palette.bg}
+  - surface/cards: ${ad.palette.surface}
+  - text: ${ad.palette.text}
+  - accent: ${ad.palette.accent}
+  - accent2: ${ad.palette.accent2}
+- Signature gradient: from-[${ad.palette.accent}] to-[${ad.palette.accent2}] (reuse consistently for CTAs, highlights, glows).
+- Sections, in order: ${ad.sections.join(", ")}.
+
+# POLARIS MOTION LANGUAGE (inline these patterns with framer-motion)
+- Use this easing for entrances: ease: [0.16, 1, 0.3, 1].
+- Section reveals: initial={{opacity:0, y:28}} whileInView={{opacity:1, y:0}} viewport={{once:true, margin:"-12%"}}.
+- Stagger children with transition={{staggerChildren:0.08}} on a parent motion.div with variants.
+- Hero headline: fade + slight blur-up (filter blur(10px) -> blur(0)).
+- Cards: whileHover={{y:-6}}.
+- Motion intensity: ${ad.motion} — ${MOTION_INTENSITY_GUIDE[ad.motion]}
+
+# QUALITY BAR
+- Real, specific, benefit-driven copy for "${ad.productName}". Never lorem ipsum.
+- Big tight headlines (text-5xl/6xl/7xl, font-bold, tracking-tight, leading-[1.05]).
+- Generous spacing (py-24+, max-w-6xl/7xl, mx-auto), soft glows (blurred colored divs),
+  subtle borders (border-white/10), glass (bg-white/5 backdrop-blur), rounded-2xl/3xl.
+- Fully responsive (mobile-first, md:/lg: breakpoints), accessible, no overflow.
+- It must look like a real funded company shipped it.
+
+Output ONLY the single \`\`\`jsx code block for the App component.`;
+}
+
+export async function runBuilder(
+  idea: string,
+  ad: ArtDirection
+): Promise<{ code: string; provider: string; model: string }> {
+  const result = await generateCompletion(
+    [
+      { role: "system", content: builderSystem(ad) },
+      {
+        role: "user",
+        content: `Build the complete landing page for "${idea.trim()}". Follow the art direction and motion language exactly. Output ONLY the jsx code block.`,
+      },
+    ],
+    { timeoutMs: 90_000 }
+  );
+
+  return {
+    code: extractComponentCode(result.content),
+    provider: result.provider,
+    model: result.model,
+  };
+}
