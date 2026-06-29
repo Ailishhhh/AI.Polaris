@@ -1,13 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import {
-  generateCompletion,
-  NoProvidersConfiguredError,
-} from "@/lib/llm-router";
-import { POLARIS_SYSTEM_PROMPT, buildUserPrompt } from "@/lib/system-prompt";
-import { extractComponentCode } from "@/lib/extract-code";
+import { NoProvidersConfiguredError } from "@/lib/llm-router";
+import { generateLandingPage } from "@/lib/engine";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 export async function POST(req: NextRequest) {
   let prompt: string;
@@ -32,18 +28,8 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const result = await generateCompletion([
-      { role: "system", content: POLARIS_SYSTEM_PROMPT },
-      { role: "user", content: buildUserPrompt(prompt) },
-    ]);
-
-    const code = extractComponentCode(result.content);
-
-    return NextResponse.json({
-      code,
-      provider: result.provider,
-      model: result.model,
-    });
+    const result = await generateLandingPage(prompt);
+    return NextResponse.json(result);
   } catch (err) {
     if (err instanceof NoProvidersConfiguredError) {
       return NextResponse.json({ error: err.message }, { status: 503 });
