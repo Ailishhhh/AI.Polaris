@@ -1,5 +1,5 @@
-import { PolarisStudio } from "@/components/PolarisStudio";
+import { Landing } from "@/components/marketing/Landing";
 
 export default function Home() {
-  return <PolarisStudio />;
+  return <Landing />;
 }
