@@ -73,7 +73,7 @@ export async function runAutoFix(
           .join("\n")}\n\nFix them and return the full corrected component:\n\n\`\`\`jsx\n${code}\n\`\`\``,
       },
     ],
-    { timeoutMs: 90_000, maxTokens: 4000 }
+    { timeoutMs: 90_000, maxTokens: 4000, preferProvider: "openrouter" }
   );
 
   return {

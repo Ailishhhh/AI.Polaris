@@ -128,16 +128,25 @@ async function callProvider(
  */
 export async function generateCompletion(
   messages: ChatMessage[],
-  opts: { timeoutMs?: number; maxTokens?: number } = {}
+  opts: { timeoutMs?: number; maxTokens?: number; preferProvider?: string } = {}
 ): Promise<LLMResult> {
   const configured = getProviders().filter((p) => !!p.apiKey);
   if (configured.length === 0) {
     throw new NoProvidersConfiguredError();
   }
 
+  // Route to the preferred provider first when available (e.g. send heavy code
+  // generation to the strongest coding model), then fall back to the rest.
+  const ordered = opts.preferProvider
+    ? [
+        ...configured.filter((p) => p.name === opts.preferProvider),
+        ...configured.filter((p) => p.name !== opts.preferProvider),
+      ]
+    : configured;
+
   const errors: string[] = [];
 
-  for (const provider of configured) {
+  for (const provider of ordered) {
     const controller = new AbortController();
     const timeout = setTimeout(
       () => controller.abort(),

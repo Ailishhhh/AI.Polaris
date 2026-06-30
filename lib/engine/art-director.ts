@@ -94,7 +94,7 @@ export async function runArtDirector(idea: string): Promise<{
       { role: "system", content: ART_DIRECTOR_SYSTEM },
       { role: "user", content: `Product idea:\n"${idea.trim()}"\n\nReturn the JSON art direction.` },
     ],
-    { timeoutMs: 45_000, maxTokens: 800 }
+    { timeoutMs: 45_000, maxTokens: 800, preferProvider: "groq" }
   );
 
   const parsed = extractJson<Partial<ArtDirection>>(result.content);

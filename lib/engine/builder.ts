@@ -66,6 +66,18 @@ landing page that rivals Awwwards / Godly showcases.
 - Fully responsive (mobile-first, md:/lg: breakpoints), accessible, no overflow.
 - It must look like a real funded company shipped it.
 
+# AVOID "AI SLOP" (this is what separates premium from generic)
+- No centered-everything walls of text. Vary layout: asymmetry, off-center
+  heroes, bento grids, alternating left/right sections.
+- No three identical featureless cards with a generic icon + heading + sentence
+  unless they're genuinely well-composed. Give sections distinct shapes.
+- Specific, opinionated copy with a point of view — not "Empower your workflow".
+- Confident type scale: one huge hero headline, clear hierarchy beneath it.
+- Intentional color: the accent gradient used sparingly for emphasis, not
+  smeared on everything. Lots of calm dark space.
+- Real visual interest: a mock UI, stats, a testimonial with a name, an FAQ —
+  something beyond hero + 3 cards + footer.
+
 Output ONLY the single \`\`\`jsx code block for the App component.`;
 }
 
@@ -81,7 +93,7 @@ export async function runBuilder(
         content: `Build the complete landing page for "${idea.trim()}". Follow the art direction and motion language exactly. Output ONLY the jsx code block.`,
       },
     ],
-    { timeoutMs: 90_000, maxTokens: 5000 }
+    { timeoutMs: 90_000, maxTokens: 5000, preferProvider: "openrouter" }
   );
 
   return {
