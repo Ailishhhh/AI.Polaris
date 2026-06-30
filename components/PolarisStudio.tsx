@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { SandpackPreview } from "./SandpackPreview";
 import { STARTER_COMPONENT } from "@/lib/starter-template";
 import type { ArtDirection, StageLog } from "@/lib/engine/types";
+import type { ClarifyQuestion } from "@/lib/engine/questions";
 import { track } from "@/lib/analytics";
 
 const EXAMPLES = [
@@ -31,6 +32,9 @@ interface GenResponse {
 export function PolarisStudio() {
   const [prompt, setPrompt] = useState("");
   const [code, setCode] = useState<string>(STARTER_COMPONENT);
+  const [asking, setAsking] = useState(false);
+  const [questions, setQuestions] = useState<ClarifyQuestion[] | null>(null);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [phase, setPhase] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -39,6 +43,107 @@ export function PolarisStudio() {
   const [savedId, setSavedId] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const autoRan = useRef(false);
+
+  // Pick up a prompt passed from the marketing hero (?prompt=…) → ask questions.
+  useEffect(() => {
+    if (autoRan.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const incoming = params.get("prompt");
+    if (incoming && incoming.trim()) {
+      autoRan.current = true;
+      setPrompt(incoming);
+      setTimeout(() => askQuestions(incoming), 50);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Advance the faux pipeline stepper while the request is in flight.
+  useEffect(() => {
+    if (loading) {
+      setPhase(0);
+      timer.current = setInterval(() => {
+        setPhase((p) => (p < PIPELINE.length - 1 ? p + 1 : p));
+      }, 4500);
+    } else if (timer.current) {
+      clearInterval(timer.current);
+    }
+    return () => {
+      if (timer.current) clearInterval(timer.current);
+    };
+  }, [loading]);
+
+  // Step 1 — fetch clarifying questions for the idea.
+  async function askQuestions(rawIdea: string) {
+    const idea = rawIdea.trim();
+    if (!idea || asking || loading) return;
+    setAsking(true);
+    setError(null);
+    setResult(null);
+    setSavedId(null);
+    setAnswers({});
+    setQuestions(null);
+    try {
+      const res = await fetch("/api/questions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: idea }),
+      });
+      const data = await res.json();
+      if (res.status === 503) {
+        setError(data?.error || "No LLM provider configured.");
+        return;
+      }
+      const qs: ClarifyQuestion[] = Array.isArray(data?.questions) ? data.questions : [];
+      track("questions_shown", { count: qs.length });
+      if (qs.length === 0) {
+        // No questions → just build.
+        buildWith(idea, {});
+        return;
+      }
+      setQuestions(qs);
+    } catch {
+      // If questions fail, don't block — build directly.
+      buildWith(idea, {});
+    } finally {
+      setAsking(false);
+    }
+  }
+
+  // Step 2 — build the page with the chosen preferences.
+  async function buildWith(rawIdea: string, picked: Record<string, string>) {
+    const idea = rawIdea.trim();
+    if (!idea || loading) return;
+    setQuestions(null);
+    setLoading(true);
+    setError(null);
+    setResult(null);
+    setSavedId(null);
+    try {
+      const res = await fetch("/api/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: idea, answers: picked }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || "Generation failed");
+      setCode(data.code);
+      setResult(data as GenResponse);
+      track("page_generated", {
+        provider: data.provider,
+        model: data.model,
+        product: data.artDirection?.productName,
+        motion: data.artDirection?.motion,
+        answered: Object.keys(picked).length,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong");
+      track("generation_failed", {
+        message: err instanceof Error ? err.message : "unknown",
+      });
+    } finally {
+      setLoading(false);
+    }
+  }
 
   async function saveProject() {
     if (!result || saving) return;
@@ -70,71 +175,8 @@ export function PolarisStudio() {
     }
   }
 
-  // Pick up a prompt passed from the marketing hero (?prompt=…) and auto-build.
-  useEffect(() => {
-    if (autoRan.current) return;
-    const params = new URLSearchParams(window.location.search);
-    const incoming = params.get("prompt");
-    if (incoming && incoming.trim()) {
-      autoRan.current = true;
-      setPrompt(incoming);
-      // defer so state is set before we fire
-      setTimeout(() => generateWith(incoming), 50);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Advance the faux pipeline stepper while the single request is in flight.
-  useEffect(() => {
-    if (loading) {
-      setPhase(0);
-      timer.current = setInterval(() => {
-        setPhase((p) => (p < PIPELINE.length - 1 ? p + 1 : p));
-      }, 4500);
-    } else if (timer.current) {
-      clearInterval(timer.current);
-    }
-    return () => {
-      if (timer.current) clearInterval(timer.current);
-    };
-  }, [loading]);
-
-  async function generate() {
-    generateWith(prompt);
-  }
-
-  async function generateWith(rawIdea: string) {
-    const idea = rawIdea.trim();
-    if (!idea || loading) return;
-    setLoading(true);
-    setError(null);
-    setResult(null);
-    setSavedId(null);
-    try {
-      const res = await fetch("/api/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: idea }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || "Generation failed");
-      setCode(data.code);
-      setResult(data as GenResponse);
-      track("page_generated", {
-        provider: data.provider,
-        model: data.model,
-        product: data.artDirection?.productName,
-        motion: data.artDirection?.motion,
-      });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
-      track("generation_failed", {
-        message: err instanceof Error ? err.message : "unknown",
-      });
-    } finally {
-      setLoading(false);
-    }
-  }
+  const busy = asking || loading;
+  const showStarterHelpers = !busy && !result && !questions;
 
   return (
     <div className="flex h-screen flex-col lg:flex-row">
@@ -155,37 +197,110 @@ export function PolarisStudio() {
             The engine makes it beautiful.
           </h1>
           <p className="mt-2 text-sm text-zinc-400">
-            A multi-stage pipeline art-directs, builds, and self-corrects every page.
+            Polaris asks a couple of quick questions, then art-directs, builds,
+            and self-corrects your page.
           </p>
 
           <textarea
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             onKeyDown={(e) => {
-              if ((e.metaKey || e.ctrlKey) && e.key === "Enter") generate();
+              if ((e.metaKey || e.ctrlKey) && e.key === "Enter") askQuestions(prompt);
             }}
             placeholder="e.g. A landing page for an AI note-taking app called Mira, calm and minimal, with a gradient hero..."
             rows={5}
-            className="mt-5 w-full resize-none rounded-2xl border border-polaris-border bg-polaris-surface p-4 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-polaris-accent focus:outline-none focus:ring-1 focus:ring-polaris-accent"
+            disabled={busy}
+            className="mt-5 w-full resize-none rounded-2xl border border-polaris-border bg-polaris-surface p-4 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-polaris-accent focus:outline-none focus:ring-1 focus:ring-polaris-accent disabled:opacity-60"
           />
 
           <button
-            onClick={generate}
-            disabled={loading || !prompt.trim()}
+            onClick={() => askQuestions(prompt)}
+            disabled={busy || !prompt.trim()}
             className="mt-4 flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-polaris-accent via-violet-500 to-polaris-accent2 px-5 py-3 text-sm font-medium text-white shadow-lg shadow-indigo-500/25 transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
           >
-            {loading ? (
+            {asking ? (
+              <>
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                Thinking of a few questions…
+              </>
+            ) : loading ? (
               <>
                 <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
                 Designing…
               </>
             ) : (
-              <>Generate page ✦</>
+              <>Continue ✦</>
             )}
           </button>
-          <p className="mt-2 text-center text-[11px] text-zinc-600">
-            Tip: press ⌘/Ctrl + Enter to generate
-          </p>
+          {showStarterHelpers && (
+            <p className="mt-2 text-center text-[11px] text-zinc-600">
+              Tip: press ⌘/Ctrl + Enter
+            </p>
+          )}
+
+          {/* Clarifying questions */}
+          <AnimatePresence>
+            {questions && !loading && (
+              <motion.div
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                className="mt-5 rounded-2xl border border-polaris-accent/30 bg-polaris-accent/5 p-4"
+              >
+                <p className="text-xs font-medium text-zinc-200">
+                  ✨ A few quick questions
+                </p>
+                <p className="mt-0.5 text-[11px] text-zinc-500">
+                  Pick what you like — or skip and let Polaris decide.
+                </p>
+
+                <div className="mt-4 space-y-4">
+                  {questions.map((q) => (
+                    <div key={q.id}>
+                      <p className="mb-2 text-xs font-medium text-zinc-300">
+                        {q.question}
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {q.options.map((opt) => {
+                          const selected = answers[q.question] === opt;
+                          return (
+                            <button
+                              key={opt}
+                              onClick={() =>
+                                setAnswers((a) => ({ ...a, [q.question]: opt }))
+                              }
+                              className={`rounded-full border px-3 py-1.5 text-xs transition ${
+                                selected
+                                  ? "border-polaris-accent bg-polaris-accent/20 text-white"
+                                  : "border-polaris-border bg-polaris-surface text-zinc-400 hover:border-polaris-accent/60 hover:text-white"
+                              }`}
+                            >
+                              {opt}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="mt-5 flex items-center gap-2">
+                  <button
+                    onClick={() => buildWith(prompt, answers)}
+                    className="flex-1 rounded-xl bg-gradient-to-r from-polaris-accent to-polaris-accent2 px-4 py-2.5 text-sm font-medium text-white transition hover:opacity-90"
+                  >
+                    Build my page ✦
+                  </button>
+                  <button
+                    onClick={() => buildWith(prompt, {})}
+                    className="rounded-xl border border-white/12 bg-white/5 px-4 py-2.5 text-xs text-zinc-300 transition hover:bg-white/10"
+                  >
+                    Skip
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {/* Live pipeline stepper */}
           <AnimatePresence>
@@ -323,7 +438,7 @@ export function PolarisStudio() {
             )}
           </AnimatePresence>
 
-          {!loading && !result && (
+          {showStarterHelpers && (
             <div className="mt-7">
               <p className="text-[11px] uppercase tracking-wider text-zinc-600">
                 Try one
