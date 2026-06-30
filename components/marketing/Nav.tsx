@@ -4,12 +4,7 @@ import Link from "next/link";
 import { motion, useScroll, useMotionValueEvent } from "framer-motion";
 import { useState } from "react";
 
-const links = [
-  { label: "Features", href: "#features" },
-  { label: "How it works", href: "#how" },
-  { label: "Showcase", href: "#showcase" },
-  { label: "Pricing", href: "#pricing" },
-];
+const links = [{ label: "Showcase", href: "#showcase" }];
 
 export function Nav() {
   const { scrollY } = useScroll();

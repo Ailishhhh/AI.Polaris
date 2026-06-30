@@ -35,6 +35,21 @@ export function PolarisStudio() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<GenResponse | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const autoRan = useRef(false);
+
+  // Pick up a prompt passed from the marketing hero (?prompt=…) and auto-build.
+  useEffect(() => {
+    if (autoRan.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const incoming = params.get("prompt");
+    if (incoming && incoming.trim()) {
+      autoRan.current = true;
+      setPrompt(incoming);
+      // defer so state is set before we fire
+      setTimeout(() => generateWith(incoming), 50);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Advance the faux pipeline stepper while the single request is in flight.
   useEffect(() => {
@@ -52,7 +67,11 @@ export function PolarisStudio() {
   }, [loading]);
 
   async function generate() {
-    const idea = prompt.trim();
+    generateWith(prompt);
+  }
+
+  async function generateWith(rawIdea: string) {
+    const idea = rawIdea.trim();
     if (!idea || loading) return;
     setLoading(true);
     setError(null);
