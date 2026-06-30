@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { track } from "@/lib/analytics";
 
 const SUGGESTIONS = [
   "A landing page for my SaaS",
@@ -36,6 +37,8 @@ export default function WelcomePage() {
       }
     }
 
+    track("onboarding_completed", {});
+    track("prompt_submitted", { source: "onboarding", length: text.length });
     router.push(`/studio?prompt=${encodeURIComponent(text)}`);
   }
 

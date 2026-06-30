@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { SandpackPreview } from "./SandpackPreview";
 import { STARTER_COMPONENT } from "@/lib/starter-template";
 import type { ArtDirection, StageLog } from "@/lib/engine/types";
+import { track } from "@/lib/analytics";
 
 const EXAMPLES = [
   "A landing page for an AI note-taking app called Mira",
@@ -61,6 +62,7 @@ export function PolarisStudio() {
       }
       if (!res.ok) throw new Error(data?.error || "Could not save");
       setSavedId(data.id);
+      track("page_saved", { project_id: data.id });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save");
     } finally {
@@ -118,8 +120,17 @@ export function PolarisStudio() {
       if (!res.ok) throw new Error(data?.error || "Generation failed");
       setCode(data.code);
       setResult(data as GenResponse);
+      track("page_generated", {
+        provider: data.provider,
+        model: data.model,
+        product: data.artDirection?.productName,
+        motion: data.artDirection?.motion,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
+      track("generation_failed", {
+        message: err instanceof Error ? err.message : "unknown",
+      });
     } finally {
       setLoading(false);
     }
