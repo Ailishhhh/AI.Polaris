@@ -9,6 +9,7 @@
 import { generateCompletion } from "@/lib/llm-router";
 import { extractComponentCode } from "@/lib/extract-code";
 import { ArtDirection } from "./types";
+import { selectReferences } from "@/lib/library";
 
 const MOTION_INTENSITY_GUIDE: Record<ArtDirection["motion"], string> = {
   subtle: "Animate only hero + section entrances. Short durations (~0.4s). Minimal movement.",
@@ -19,6 +20,17 @@ const MOTION_INTENSITY_GUIDE: Record<ArtDirection["motion"], string> = {
 };
 
 function builderSystem(ad: ArtDirection): string {
+  const references = selectReferences(ad);
+  const referenceBlock = references
+    ? `\n\n# POLARIS-GRADE REFERENCE SECTIONS (your quality bar)
+These are hand-built, approved Polaris patterns in the chosen style. ADAPT and
+CUSTOMIZE them to this product — match this exact level of polish, structure,
+spacing, and motion. Do NOT copy them verbatim or reuse their placeholder copy;
+rework them for "${ad.productName}". Use them as the floor for quality, not the ceiling.
+
+${references}`
+    : "";
+
   return `You are the lead frontend engineer at Polaris, building an award-winning
 landing page that rivals Awwwards / Godly showcases.
 
@@ -77,6 +89,7 @@ landing page that rivals Awwwards / Godly showcases.
   smeared on everything. Lots of calm dark space.
 - Real visual interest: a mock UI, stats, a testimonial with a name, an FAQ —
   something beyond hero + 3 cards + footer.
+${referenceBlock}
 
 Output ONLY the single \`\`\`jsx code block for the App component.`;
 }
