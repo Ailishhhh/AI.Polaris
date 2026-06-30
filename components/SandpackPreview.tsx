@@ -34,7 +34,24 @@ const INDEX_JS = `import React from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 
-createRoot(document.getElementById("root")).render(<App />);`;
+createRoot(document.getElementById("root")).render(<App />);
+
+// Safety net: a page must NEVER render blank. If entrance animations don't fire
+// (common with weaker models that misuse whileInView), reveal anything left
+// stuck at opacity 0 so the content is always visible.
+function revealStuck() {
+  document.querySelectorAll("#root *").forEach(function (el) {
+    var s = window.getComputedStyle(el);
+    if (parseFloat(s.opacity) === 0) {
+      el.style.opacity = "1";
+      el.style.transform = "none";
+      el.style.filter = "none";
+      el.style.visibility = "visible";
+    }
+  });
+}
+setTimeout(revealStuck, 2200);
+setTimeout(revealStuck, 4000);`;
 
 export function SandpackPreview({ code }: { code: string }) {
   const [view, setView] = useState<"preview" | "code">("preview");
