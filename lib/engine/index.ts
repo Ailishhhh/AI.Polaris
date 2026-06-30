@@ -16,7 +16,8 @@ import { critique, runAutoFix } from "./critic";
 import { GenerationResult, StageLog } from "./types";
 
 export async function generateLandingPage(
-  idea: string
+  idea: string,
+  preferences?: string
 ): Promise<GenerationResult> {
   const stages: StageLog[] = [];
   let provider = "";
@@ -24,7 +25,7 @@ export async function generateLandingPage(
 
   // Stage 1 — Art Director
   let t = Date.now();
-  const art = await runArtDirector(idea);
+  const art = await runArtDirector(idea, preferences);
   provider = art.provider;
   model = art.model;
   stages.push({
@@ -38,7 +39,7 @@ export async function generateLandingPage(
 
   // Stage 2 — Builder
   t = Date.now();
-  const built = await runBuilder(idea, art.artDirection);
+  const built = await runBuilder(idea, art.artDirection, preferences);
   provider = built.provider;
   model = built.model;
   let code = built.code;

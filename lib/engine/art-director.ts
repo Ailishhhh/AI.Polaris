@@ -84,15 +84,24 @@ function normalize(idea: string, parsed: Partial<ArtDirection> | null): ArtDirec
   };
 }
 
-export async function runArtDirector(idea: string): Promise<{
+export async function runArtDirector(
+  idea: string,
+  preferences?: string
+): Promise<{
   artDirection: ArtDirection;
   provider: string;
   model: string;
 }> {
+  const prefBlock = preferences
+    ? `\n\nThe user chose these preferences — honor them:\n${preferences}`
+    : "";
   const result = await generateCompletion(
     [
       { role: "system", content: ART_DIRECTOR_SYSTEM },
-      { role: "user", content: `Product idea:\n"${idea.trim()}"\n\nReturn the JSON art direction.` },
+      {
+        role: "user",
+        content: `Product idea:\n"${idea.trim()}"${prefBlock}\n\nReturn the JSON art direction.`,
+      },
     ],
     { timeoutMs: 45_000, maxTokens: 800, preferProvider: "groq" }
   );

@@ -83,14 +83,18 @@ Output ONLY the single \`\`\`jsx code block for the App component.`;
 
 export async function runBuilder(
   idea: string,
-  ad: ArtDirection
+  ad: ArtDirection,
+  preferences?: string
 ): Promise<{ code: string; provider: string; model: string }> {
+  const prefBlock = preferences
+    ? `\n\nUser preferences to honor: ${preferences}`
+    : "";
   const result = await generateCompletion(
     [
       { role: "system", content: builderSystem(ad) },
       {
         role: "user",
-        content: `Build the complete landing page for "${idea.trim()}". Follow the art direction and motion language exactly. Output ONLY the jsx code block.`,
+        content: `Build the complete landing page for "${idea.trim()}".${prefBlock}\n\nFollow the art direction and motion language exactly. Output ONLY the jsx code block.`,
       },
     ],
     { timeoutMs: 90_000, maxTokens: 5000, preferProvider: "openrouter" }
