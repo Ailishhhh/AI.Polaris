@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { ease } from "@/lib/design/motion";
+import { track } from "@/lib/analytics";
 
 const CHIPS = [
   "A landing page for an AI note app",
@@ -19,6 +20,7 @@ export function Hero() {
   function start(prompt?: string) {
     const idea = (prompt ?? value).trim();
     if (!idea) return;
+    track("prompt_submitted", { source: "hero", length: idea.length });
     router.push(`/studio?prompt=${encodeURIComponent(idea)}`);
   }
 

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { track, identifyUser } from "@/lib/analytics";
 
 export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const router = useRouter();
@@ -42,17 +43,22 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         if (error) throw error;
         // If email confirmation is ON, there's no session yet.
         if (!data.session) {
+          track("signed_up", { method: "email", status: "pending_confirmation" });
           setNotice("Check your email to confirm your account, then log in.");
           setLoading(false);
           return;
         }
+        if (data.user) identifyUser(data.user.id, { email: data.user.email });
+        track("signed_up", { method: "email", status: "active" });
         router.push("/welcome");
       } else {
-        const { error } = await supabase.auth.signInWithPassword({
+        const { data, error } = await supabase.auth.signInWithPassword({
           email,
           password,
         });
         if (error) throw error;
+        if (data.user) identifyUser(data.user.id, { email: data.user.email });
+        track("logged_in", { method: "email" });
         router.push(redirectTarget());
       }
       router.refresh();
