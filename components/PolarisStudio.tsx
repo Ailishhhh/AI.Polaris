@@ -34,8 +34,39 @@ export function PolarisStudio() {
   const [phase, setPhase] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<GenResponse | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [savedId, setSavedId] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const autoRan = useRef(false);
+
+  async function saveProject() {
+    if (!result || saving) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/projects", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: result.artDirection.productName,
+          prompt: prompt.trim(),
+          code,
+          artDirection: result.artDirection,
+        }),
+      });
+      const data = await res.json();
+      if (res.status === 401) {
+        setError("Log in to save this page to your dashboard.");
+        return;
+      }
+      if (!res.ok) throw new Error(data?.error || "Could not save");
+      setSavedId(data.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   // Pick up a prompt passed from the marketing hero (?prompt=…) and auto-build.
   useEffect(() => {
@@ -76,6 +107,7 @@ export function PolarisStudio() {
     setLoading(true);
     setError(null);
     setResult(null);
+    setSavedId(null);
     try {
       const res = await fetch("/api/generate", {
         method: "POST",
@@ -255,6 +287,27 @@ export function PolarisStudio() {
                     </div>
                   ))}
                 </div>
+
+                {savedId ? (
+                  <a
+                    href="/dashboard"
+                    className="mt-4 flex items-center justify-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-medium text-emerald-300 transition hover:bg-emerald-500/20"
+                  >
+                    Saved ✓ — View in dashboard →
+                  </a>
+                ) : (
+                  <button
+                    onClick={saveProject}
+                    disabled={saving}
+                    className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-white/12 bg-white/5 px-4 py-2.5 text-xs font-medium text-zinc-200 transition hover:bg-white/10 disabled:opacity-50"
+                  >
+                    {saving ? (
+                      <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                    ) : (
+                      "Save to dashboard"
+                    )}
+                  </button>
+                )}
               </motion.div>
             )}
           </AnimatePresence>
