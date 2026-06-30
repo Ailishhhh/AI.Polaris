@@ -75,7 +75,7 @@ export async function runBuilder(
         content: `Build the complete landing page for "${idea.trim()}". Follow the art direction and motion language exactly. Output ONLY the jsx code block.`,
       },
     ],
-    { timeoutMs: 90_000 }
+    { timeoutMs: 90_000, maxTokens: 5000 }
   );
 
   return {

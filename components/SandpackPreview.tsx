@@ -19,7 +19,6 @@ const TAILWIND_HTML = `<!DOCTYPE html>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <script src="https://cdn.tailwindcss.com"></script>
     <style>
       body { margin: 0; background: #05060a; }
       ::-webkit-scrollbar { width: 8px; height: 8px; }
@@ -84,6 +83,7 @@ export function SandpackPreview({ code }: { code: string }) {
             },
           }}
           options={{
+            externalResources: ["https://cdn.tailwindcss.com"],
             recompileMode: "delayed",
             recompileDelay: 400,
           }}

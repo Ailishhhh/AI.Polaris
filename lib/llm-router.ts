@@ -56,44 +56,70 @@ export class NoProvidersConfiguredError extends Error {
   }
 }
 
+function parseRetryMs(headers: Headers, body: string): number | null {
+  const header = headers.get("retry-after");
+  if (header && !Number.isNaN(Number(header))) return Number(header) * 1000;
+  // Groq embeds "try again in 25.28s" in the error body.
+  const m = body.match(/try again in ([\d.]+)\s*s/i);
+  if (m) return Math.ceil(parseFloat(m[1]) * 1000);
+  return null;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 async function callProvider(
   provider: Provider,
   messages: ChatMessage[],
+  maxTokens: number,
   signal?: AbortSignal
 ): Promise<string> {
-  const res = await fetch(`${provider.baseUrl}/chat/completions`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${provider.apiKey}`,
-      // OpenRouter likes attribution headers (optional but polite).
-      "HTTP-Referer": "https://polaris.dev",
-      "X-Title": "Polaris",
-    },
-    body: JSON.stringify({
-      model: provider.model,
-      messages,
-      temperature: 0.7,
-      max_tokens: 8000,
-    }),
-    signal,
-  });
+  const maxRetries = 2;
 
-  if (!res.ok) {
-    const body = await res.text().catch(() => "");
-    throw new Error(
-      `${provider.name} returned ${res.status}: ${body.slice(0, 300)}`
-    );
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const res = await fetch(`${provider.baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${provider.apiKey}`,
+        // OpenRouter likes attribution headers (optional but polite).
+        "HTTP-Referer": "https://polaris.dev",
+        "X-Title": "Polaris",
+      },
+      body: JSON.stringify({
+        model: provider.model,
+        messages,
+        temperature: 0.6,
+        max_tokens: maxTokens,
+      }),
+      signal,
+    });
+
+    if (res.status === 429 && attempt < maxRetries) {
+      const body = await res.text().catch(() => "");
+      // Respect the provider's suggested wait, capped so the user isn't stuck.
+      const wait = Math.min(parseRetryMs(res.headers, body) ?? 1500 * (attempt + 1), 9000);
+      await sleep(wait);
+      continue;
+    }
+
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      throw new Error(
+        `${provider.name} returned ${res.status}: ${body.slice(0, 300)}`
+      );
+    }
+
+    const data = (await res.json()) as {
+      choices?: { message?: { content?: string } }[];
+    };
+    const content = data.choices?.[0]?.message?.content;
+    if (!content) {
+      throw new Error(`${provider.name} returned an empty completion`);
+    }
+    return content;
   }
 
-  const data = (await res.json()) as {
-    choices?: { message?: { content?: string } }[];
-  };
-  const content = data.choices?.[0]?.message?.content;
-  if (!content) {
-    throw new Error(`${provider.name} returned an empty completion`);
-  }
-  return content;
+  throw new Error(`${provider.name} rate-limited after ${maxRetries} retries`);
 }
 
 /**
@@ -102,7 +128,7 @@ async function callProvider(
  */
 export async function generateCompletion(
   messages: ChatMessage[],
-  opts: { timeoutMs?: number } = {}
+  opts: { timeoutMs?: number; maxTokens?: number } = {}
 ): Promise<LLMResult> {
   const configured = getProviders().filter((p) => !!p.apiKey);
   if (configured.length === 0) {
@@ -121,6 +147,7 @@ export async function generateCompletion(
       const content = await callProvider(
         provider,
         messages,
+        opts.maxTokens ?? 4096,
         controller.signal
       );
       clearTimeout(timeout);
