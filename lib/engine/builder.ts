@@ -46,9 +46,15 @@ landing page that rivals Awwwards / Godly showcases.
 
 # POLARIS MOTION LANGUAGE (inline these patterns with framer-motion)
 - Use this easing for entrances: ease: [0.16, 1, 0.3, 1].
-- Section reveals: initial={{opacity:0, y:28}} whileInView={{opacity:1, y:0}} viewport={{once:true, margin:"-12%"}}.
-- Stagger children with transition={{staggerChildren:0.08}} on a parent motion.div with variants.
-- Hero headline: fade + slight blur-up (filter blur(10px) -> blur(0)).
+- CRITICAL VISIBILITY RULE: content must never stay invisible. The hero/first
+  section MUST use initial="hidden" animate="show" (NOT whileInView) so it
+  appears immediately on load.
+- Below-the-fold sections: whileInView="show" with viewport={{once:true, amount:0.2}}
+  (use "amount", never "margin" — margin is unreliable inside the preview iframe).
+- Stagger children: parent motion.div with variants={{hidden:{}, show:{transition:{staggerChildren:0.08}}}}
+  and each child variants={{hidden:{opacity:0,y:24}, show:{opacity:1,y:0,transition:{duration:0.6,ease:[0.16,1,0.3,1]}}}}.
+  Use PLAIN OBJECT variants only — never function variants.
+- Hero headline: fade + slight blur-up is fine, but it must end fully visible.
 - Cards: whileHover={{y:-6}}.
 - Motion intensity: ${ad.motion} — ${MOTION_INTENSITY_GUIDE[ad.motion]}
 
